@@ -1,0 +1,701 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Operaciones básicas — Juego</title>
+
+  <!-- Tailwind CDN (funciona sin servidor). -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Minimal styles & accessibility helpers -->
+  <style>
+    /* Ensure big tappable controls, minimum 44x44 px */
+    :root {
+      --btn-min-h: 3rem; /* 48px */
+      --big-font: 1.125rem; /* 18px base for mobile */
+    }
+    html { font-size: 16px; }
+    body { font-size: var(--big-font); }
+    .btn-touch { min-height: var(--btn-min-h); min-width: 44px; }
+    .focus-ring:focus { outline: 3px solid #fde047; outline-offset: 3px; }
+    /* Progress bar transition */
+    .progress-inner { transition: width .35s ease; }
+    /* Dark/light auto */
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #071032; --card: #08203a; --text: #e6eef8; --muted: #9fb4d8; }
+    }
+    @media (prefers-color-scheme: light) {
+      :root { --bg: #f8fafc; --card: #ffffff; --text: #04263b; --muted: #475569; }
+    }
+    body { background: linear-gradient(180deg, #0b1220 0%, #071032 100%); color: var(--text); }
+    .card { background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.02)); }
+    /* Large flag/operation font */
+    .huge { font-size: 2.2rem; }
+    .huge-flag { font-size: 4.2rem; line-height: 1; }
+  </style>
+</head>
+
+<body class="min-h-screen flex items-center justify-center p-4">
+  <main class="w-full max-w-lg mx-auto">
+    <!-- Header / Title -->
+    <header class="mb-4 text-center">
+      <h1 class="text-2xl md:text-3xl font-extrabold">➕➖✖️➗ Aprende Operaciones</h1>
+      <p class="mt-2 text-sm text-slate-300">Instrucción para adulto: Acompaña al niño y anímale a pensar antes de responder.</p>
+    </header>
+
+    <!-- Controls: mode + operation -->
+    <section id="setup" class="card rounded-2xl p-4 mb-4 shadow-lg">
+      <div class="mb-3">
+        <label class="block text-sm font-semibold mb-2">Selecciona modo</label>
+        <div class="flex gap-3">
+          <button id="mode-5" class="btn-touch focus-ring rounded-lg flex-1 py-3 bg-yellow-400 text-slate-900 font-bold">5 años — Básico</button>
+          <button id="mode-10" class="btn-touch focus-ring rounded-lg flex-1 py-3 bg-cyan-400 text-slate-900 font-bold">10 años — Avanzado</button>
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <label class="block text-sm font-semibold mb-2">Operación</label>
+        <div class="grid grid-cols-3 gap-2">
+          <button data-op="add" class="op-btn btn-touch focus-ring rounded-lg py-2 bg-white/10">Suma</button>
+          <button data-op="sub" class="op-btn btn-touch focus-ring rounded-lg py-2 bg-white/10">Resta</button>
+          <button data-op="mul" class="op-btn btn-touch focus-ring rounded-lg py-2 bg-white/10">Multiplicación</button>
+          <button data-op="div" class="op-btn btn-touch focus-ring rounded-lg py-2 bg-white/10">División</button>
+          <button data-op="mix" class="op-btn btn-touch focus-ring rounded-lg py-2 bg-white/10 col-span-2">Mixto</button>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between mt-3 gap-3">
+        <label class="flex items-center gap-2 text-sm">
+          <input id="sound-toggle" type="checkbox" checked class="w-4 h-4" /> Sonido
+        </label>
+        <label class="flex items-center gap-2 text-sm">
+          <input id="vib-toggle" type="checkbox" checked class="w-4 h-4" /> Vibración
+        </label>
+        <button id="start-btn" class="btn-touch focus-ring rounded-lg py-2 px-4 bg-emerald-400 font-bold">Comenzar</button>
+      </div>
+    </section>
+
+    <!-- Game area -->
+    <section id="game" class="hidden card rounded-2xl p-4 shadow-lg">
+      <!-- Top bar: round, score, record -->
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <div class="text-xs text-slate-300">Ronda</div>
+          <div id="round" class="font-extrabold text-lg">0 / 0</div>
+        </div>
+        <div class="text-center">
+          <div class="text-xs text-slate-300">Puntos</div>
+          <div id="score" class="font-extrabold text-lg">0</div>
+        </div>
+        <div class="text-right">
+          <div class="text-xs text-slate-300">Récord</div>
+          <div id="record" class="font-extrabold text-lg">0</div>
+        </div>
+      </div>
+
+      <!-- Progress bar -->
+      <div class="w-full bg-white/10 rounded-full h-3 mb-4 overflow-hidden">
+        <div id="progress" class="progress-inner bg-emerald-400 h-3 w-0"></div>
+      </div>
+
+      <!-- Main card -->
+      <div class="text-center mb-4">
+        <div id="operand-display" class="huge-flag mb-2">🔢</div>
+        <div id="question-main" class="huge font-extrabold">2 + 2 = ?</div>
+        <div id="hint" class="mt-2 text-sm text-slate-300">Pista: ...</div>
+      </div>
+
+      <!-- Answers area -->
+      <div id="answers" class="grid gap-3 mb-4"></div>
+
+      <!-- For advanced: input + submit -->
+      <div id="advanced-controls" class="hidden mb-4">
+        <input id="ans-input" inputmode="numeric" pattern="[0-9]*" type="tel" class="w-full p-3 rounded-lg text-center text-lg text-slate-900" aria-label="Escribe la respuesta" placeholder="Escribe tu respuesta" />
+        <div class="flex gap-2 mt-3">
+          <button id="submit-btn" class="flex-1 btn-touch focus-ring rounded-lg py-3 bg-emerald-400 font-bold">Enviar</button>
+          <button id="help-btn" class="flex-1 btn-touch focus-ring rounded-lg py-3 bg-yellow-400 font-bold">Ayuda</button>
+        </div>
+      </div>
+
+      <!-- Timer / streak / feedback -->
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="text-xs text-slate-300">Tiempo</div>
+          <div id="timer" class="font-extrabold text-lg">--s</div>
+        </div>
+        <div class="text-center">
+          <div class="text-xs text-slate-300">Racha</div>
+          <div id="streak" class="font-extrabold text-lg">0</div>
+        </div>
+        <div class="text-right">
+          <div class="text-xs text-slate-300">Aciertos / Fallos</div>
+          <div id="counts" class="font-extrabold text-lg">0 / 0</div>
+        </div>
+      </div>
+
+      <!-- Controls at bottom -->
+      <div class="flex gap-2 mt-4">
+        <button id="quit-btn" class="flex-1 btn-touch focus-ring rounded-lg py-3 bg-red-600 font-bold">Salir</button>
+        <button id="next-btn" class="flex-1 btn-touch focus-ring rounded-lg py-3 bg-sky-600 font-bold hidden">Siguiente</button>
+      </div>
+    </section>
+
+    <!-- Results -->
+    <section id="results" class="hidden card rounded-2xl p-4 shadow-lg mt-4">
+      <h2 class="text-xl font-extrabold mb-2">¡Resultados!</h2>
+      <p class="text-sm text-slate-300 mb-2" id="results-summary">Resumen</p>
+      <div class="grid grid-cols-2 gap-2 mb-3">
+        <div class="p-3 bg-white/5 rounded-lg text-center">
+          <div class="text-sm text-slate-300">Aciertos</div>
+          <div id="res-correct" class="font-extrabold text-lg">0</div>
+        </div>
+        <div class="p-3 bg-white/5 rounded-lg text-center">
+          <div class="text-sm text-slate-300">Fallos</div>
+          <div id="res-wrong" class="font-extrabold text-lg">0</div>
+        </div>
+        <div class="p-3 bg-white/5 rounded-lg text-center">
+          <div class="text-sm text-slate-300">Puntuación</div>
+          <div id="res-points" class="font-extrabold text-lg">0</div>
+        </div>
+        <div class="p-3 bg-white/5 rounded-lg text-center">
+          <div class="text-sm text-slate-300">Récord</div>
+          <div id="res-record" class="font-extrabold text-lg">0</div>
+        </div>
+      </div>
+
+      <div class="flex gap-2">
+        <button id="replay-btn" class="flex-1 btn-touch focus-ring rounded-lg py-3 bg-green-500 font-bold">Jugar de nuevo</button>
+        <button id="change-btn" class="flex-1 btn-touch focus-ring rounded-lg py-3 bg-blue-500 font-bold">Cambiar modo</button>
+      </div>
+    </section>
+
+    <!-- Small accessibility / instructions -->
+    <footer class="mt-4 text-center text-xs text-slate-400">
+      Usa los botones grandes; en modo 10 usa el teclado numérico. Guarda el archivo como <code>operaciones.html</code> y ábrelo con doble clic.
+    </footer>
+  </main>
+
+<!-- JavaScript: todo en un bloque, con comentarios -->
+<script>
+/* =========================
+   Juego de operaciones (todo en este bloque)
+   Guardar: operaciones.html
+   Abrir: doble clic o abrir desde el móvil en navegador
+   ========================= */
+
+/* ------------ Banco & utilidades ------------ */
+/* No hay banco fijo; generamos operaciones según reglas. */
+const UI = {
+  setup: document.getElementById('setup'),
+  game: document.getElementById('game'),
+  results: document.getElementById('results'),
+  answers: document.getElementById('answers'),
+  questionMain: document.getElementById('question-main'),
+  operandDisplay: document.getElementById('operand-display'),
+  hint: document.getElementById('hint'),
+  round: document.getElementById('round'),
+  score: document.getElementById('score'),
+  record: document.getElementById('record'),
+  progress: document.getElementById('progress'),
+  timer: document.getElementById('timer'),
+  streak: document.getElementById('streak'),
+  counts: document.getElementById('counts'),
+  advancedControls: document.getElementById('advanced-controls'),
+  ansInput: document.getElementById('ans-input'),
+  submitBtn: document.getElementById('submit-btn'),
+  helpBtn: document.getElementById('help-btn'),
+  quitBtn: document.getElementById('quit-btn'),
+  nextBtn: document.getElementById('next-btn'),
+  resCorrect: document.getElementById('res-correct'),
+  resWrong: document.getElementById('res-wrong'),
+  resPoints: document.getElementById('res-points'),
+  resRecord: document.getElementById('res-record'),
+  resultsSummary: document.getElementById('results-summary'),
+  startBtn: document.getElementById('start-btn'),
+  soundToggle: document.getElementById('sound-toggle'),
+  vibToggle: document.getElementById('vib-toggle')
+};
+
+let state = {
+  mode: null,           // 5 or 10
+  operation: 'mix',     // add, sub, mul, div, mix
+  rounds: 0,
+  current: 0,
+  score: 0,
+  correct: 0,
+  wrong: 0,
+  streak: 0,
+  timerId: null,
+  timeLeft: 0,
+  timeLimit: 15,
+  usedSet: new Set(),   // to avoid repeated exact same question text in same partida
+  lastQ: null,
+  sound: true,
+  vib: true
+};
+
+/* Simple shuffle util */
+function shuffle(arr){ for(let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]];} return arr; }
+
+/* Normalize numeric input for comparison */
+function normalizeNumber(x){ return Number(String(x).trim()); }
+
+/* Audio (soft tones) */
+const AudioCtx = (window.AudioContext || window.webkitAudioContext) ? new (window.AudioContext || window.webkitAudioContext)() : null;
+function playTone(freq,dur=0.12,type='sine'){
+  if(!state.sound || !AudioCtx) return;
+  const o = AudioCtx.createOscillator();
+  const g = AudioCtx.createGain();
+  o.type = type; o.frequency.value = freq;
+  o.connect(g); g.connect(AudioCtx.destination);
+  g.gain.value = 0.0001;
+  const now = AudioCtx.currentTime;
+  g.gain.exponentialRampToValueAtTime(0.08, now+0.01);
+  o.start(now); g.gain.exponentialRampToValueAtTime(0.0001, now+dur);
+  o.stop(now+dur+0.02);
+}
+function toneCorrect(){ playTone(880,0.14,'sine'); }
+function toneWrong(){ playTone(220,0.18,'sine'); }
+
+/* Vibrate helper */
+function vib(pattern=40){
+  if(state.vib && navigator.vibrate) navigator.vibrate(pattern);
+}
+
+/* LocalStorage keys for records (per mode and per operation) */
+function recKey(mode, op){ return `ops_record_m${mode}_op_${op}`; }
+
+/* ------------ UI wiring for setup ------------ */
+document.getElementById('mode-5').addEventListener('click', ()=>selectMode(5));
+document.getElementById('mode-10').addEventListener('click', ()=>selectMode(10));
+document.querySelectorAll('.op-btn').forEach(b => b.addEventListener('click', (e)=>{
+  document.querySelectorAll('.op-btn').forEach(x=>x.classList.remove('bg-amber-500','text-slate-900'));
+  b.classList.add('bg-amber-500','text-slate-900');
+  state.operation = b.dataset.op;
+}));
+UI.startBtn.addEventListener('click', startGame);
+UI.quitBtn.addEventListener('click', () => { stopTimer(); showSetup(); });
+UI.submitBtn && UI.submitBtn.addEventListener('click', submitAdvanced);
+UI.helpBtn && UI.helpBtn.addEventListener('click', showHelp);
+UI.replayBtn && UI.replayBtn.addEventListener('click', ()=>startGame(state.mode)); // not used directly
+document.getElementById('replay-btn')?.addEventListener('click', ()=>startGame(state.mode));
+document.getElementById('change-btn')?.addEventListener('click', showSetup);
+document.getElementById('replay-btn')?.addEventListener('click', ()=>startGame(state.mode));
+UI.soundToggle.addEventListener('change', (e)=> state.sound = e.target.checked);
+UI.vibToggle.addEventListener('change', (e)=> state.vib = e.target.checked);
+
+/* initial op button highlight: Mixto */
+document.querySelectorAll('.op-btn').forEach(btn => { if(btn.dataset.op==='mix') btn.classList.add('bg-amber-500','text-slate-900'); });
+
+/* Mode selection visual */
+function selectMode(m){
+  state.mode = m;
+  document.getElementById('mode-5').classList.toggle('ring-4', m===5);
+  document.getElementById('mode-10').classList.toggle('ring-4', m===10);
+}
+
+/* Show setup UI */
+function showSetup(){
+  state = {...state, mode: null, operation: 'mix', rounds:0, current:0, score:0, correct:0, wrong:0, streak:0, usedSet:new Set(), lastQ:null};
+  UI.setup.classList.remove('hidden');
+  UI.game.classList.add('hidden');
+  UI.results.classList.add('hidden');
+  // reset op button visuals
+  document.querySelectorAll('.op-btn').forEach(b => b.classList.remove('bg-amber-500','text-slate-900'));
+  document.querySelectorAll('.op-btn').forEach(b => { if(b.dataset.op==='mix') b.classList.add('bg-amber-500','text-slate-900'); });
+}
+
+/* ------------ Game start & generation ------------ */
+function startGame(){
+  if(!state.mode) { alert('Selecciona un modo (5 o 10 años).'); return; }
+  // rounds & ranges settings
+  if(state.mode === 5) state.rounds = 10;
+  else state.rounds = 15;
+
+  state.current = 0; state.score = 0; state.correct = 0; state.wrong = 0; state.streak = 0;
+  state.usedSet = new Set(); state.lastQ = null;
+  state.sound = UI.soundToggle.checked; state.vib = UI.vibToggle.checked;
+
+  // display record for selected mode/operation
+  const rec = Number(localStorage.getItem(recKey(state.mode, state.operation)) || 0);
+  UI.record.textContent = rec;
+
+  // show game UI
+  UI.setup.classList.add('hidden');
+  UI.results.classList.add('hidden');
+  UI.game.classList.remove('hidden');
+  UI.advancedControls.classList.add('hidden'); // default hide
+  UI.nextBtn.classList.add('hidden');
+
+  nextQuestion();
+}
+
+/* Generate a new question object according to rules, avoiding repeats */
+function generateQuestion(){
+  // Decide operation for this round
+  let op = state.operation;
+  if(op === 'mix'){
+    const pool = ['add','sub','mul','div'];
+    op = pool[Math.floor(Math.random()*pool.length)];
+  }
+
+  // For each op, generate numbers within allowed ranges, with validation
+  let a, b, questionText, displayOperand, answer;
+
+  // Helper to stringify question canonical to avoid repeat: op|a|b
+  function canonical(op,a,b){ return `${op}|${a}|${b}`; }
+
+  // Try up to 60 times to avoid duplicates & meet constraints
+  let attempts = 0;
+  while(attempts < 60){
+    attempts++;
+    if(op === 'add'){
+      if(state.mode === 5){ a = randInt(0,10); b = randInt(0,10); }
+      else { a = randInt(0,100); b = randInt(0,100); }
+      answer = a + b;
+      questionText = `${a} + ${b} = ?`;
+      displayOperand = `${a} + ${b}`;
+    } else if(op === 'sub'){
+      if(state.mode === 5){
+        // ensure non-negative: pick a>=b
+        a = randInt(0,10); b = randInt(0,a);
+      } else {
+        a = randInt(0,100); b = randInt(0,100);
+        if(a < b) [a,b] = [b,a];
+      }
+      answer = a - b;
+      questionText = `${a} - ${b} = ?`;
+      displayOperand = `${a} - ${b}`;
+    } else if(op === 'mul'){
+      if(state.mode === 5){ a = randInt(0,10); b = randInt(0,10); }
+      else { a = randInt(0,12); b = randInt(0,12); }
+      answer = a * b;
+      questionText = `${a} × ${b} = ?`;
+      displayOperand = `${a} × ${b}`;
+    } else if(op === 'div'){
+      // Ensure integer division, no divide by zero
+      if(state.mode === 5){
+        // numerator 0..10, divisor chosen so division exact and result 0..10
+        b = randInt(1,10);
+        const possibleQs = [];
+        for(let q=0;q<=10;q++){ possibleQs.push(q*b); }
+        a = possibleQs[Math.floor(Math.random()*possibleQs.length)];
+      } else {
+        // For advanced: use divisor 1..12, quotient 0..12 or up to 100? Keep manageable
+        b = randInt(1,12);
+        const q = randInt(0,12);
+        a = q * b;
+      }
+      answer = (b===0) ? null : Math.floor(a / b);
+      questionText = `${a} ÷ ${b} = ?`;
+      displayOperand = `${a} ÷ ${b}`;
+    }
+
+    // Avoid trivial infinite or invalid
+    if(answer === null || Number.isNaN(answer)) continue;
+
+    const canon = canonical(op,a,b);
+    if(state.usedSet.has(canon)) continue;
+
+    // Also avoid repeating the immediately previous question (lastQ)
+    if(state.lastQ && canon === state.lastQ) continue;
+
+    // Accept this question
+    state.lastQ = canon;
+    state.usedSet.add(canon);
+    return { op, a, b, answer, questionText, displayOperand };
+  }
+
+  // If not found unique, fallback to random simple addition
+  const aF=randInt(0,10), bF=randInt(0,10);
+  return { op:'add', a:aF, b:bF, answer:aF+bF, questionText:`${aF} + ${bF} = ?`, displayOperand:`${aF} + ${bF}` };
+}
+
+/* Helper random int inclusive */
+function randInt(min,max){ return Math.floor(Math.random()*(max-min+1))+min; }
+
+/* ------------ Rendering and interaction ------------ */
+function nextQuestion(){
+  stopTimer();
+  state.current++;
+  updateTopDisplays();
+
+  // generate question
+  const q = generateQuestion();
+  state.currentQuestion = q;
+
+  // Update UI
+  UI.operandDisplay.textContent = q.displayOperand;
+  UI.questionMain.textContent = q.questionText;
+  UI.hint.textContent = (state.mode === 5) ? 'Pulsa "Ayuda" para ver manzanas/puntos.' : 'Tienes 15s. Una pista aparece a los 5s.';
+  UI.answers.innerHTML = '';
+  UI.advancedControls.classList.add('hidden');
+  UI.nextBtn.classList.add('hidden');
+
+  // Update progress bar
+  const progressPct = Math.round(((state.current-1)/state.rounds)*100);
+  UI.progress.style.width = `${progressPct}%`;
+
+  // Branch for modes
+  if(state.mode === 5){
+    // Basic: 3 large options, no negatives, divisions are exact by design
+    // Prepare correct answer and two distractors (valid within sensible range)
+    const correct = q.answer;
+    const options = new Set([correct]);
+
+    // distractors: avoid negatives and keep plausible
+    while(options.size < 3){
+      let delta = randInt(1,4);
+      if(Math.random() < 0.5) delta = -delta;
+      let candidate = correct + delta;
+      // For mode 5, ensure between 0 and 20
+      if(candidate < 0 || candidate > 20) candidate = correct + Math.floor(Math.random()*5)+1;
+      options.add(candidate);
+    }
+    const optsArray = shuffle(Array.from(options));
+
+    // Render buttons
+    UI.answers.className = 'grid grid-cols-1 gap-3 mb-4';
+    optsArray.forEach(opt => {
+      const btn = document.createElement('button');
+      btn.className = 'btn-touch focus-ring rounded-xl py-4 text-xl bg-white/10 font-bold';
+      btn.setAttribute('aria-label', `Respuesta ${opt}`);
+      btn.textContent = opt;
+      btn.addEventListener('click', ()=>{
+        // disable all answers immediately
+        Array.from(UI.answers.querySelectorAll('button')).forEach(b=>b.disabled=true);
+        handleAnswerBasic(opt === correct, opt, correct);
+      });
+      UI.answers.appendChild(btn);
+    });
+
+    // show help button for visuals (manzanas/puntos)
+    UI.advancedControls.classList.remove('hidden');
+    UI.advancedControls.style.display = 'block';
+    UI.ansInput && (UI.ansInput.value = '');
+    UI.helpBtn.textContent = 'Ayuda';
+    UI.submitBtn.style.display = 'none';
+    UI.helpBtn.style.display = 'block';
+
+  } else {
+    // Advanced mode:
+    // Show input
+    UI.advancedControls.classList.remove('hidden');
+    UI.advancedControls.style.display = 'block';
+    UI.ansInput && (UI.ansInput.value = '');
+    UI.submitBtn.style.display = 'block';
+    UI.helpBtn.style.display = 'block';
+    UI.answers.innerHTML = ''; // no multiple choice
+
+    // Start timer: 15s with hint at 10s (i.e., after 5s elapsed show first letter)
+    startTimer(state.timeLimit, (remaining)=>{
+      UI.timer.textContent = remaining + 's';
+      // At 10s remaining => 5s passed; show hint of first letter
+      if(remaining === state.timeLimit - 5){
+        const hintChar = String(q.answer).charAt(0);
+        UI.hint.textContent = `Pista: empieza por "${hintChar}"`;
+      }
+      if(remaining <= 0){
+        // time up: count as wrong, show solution then next after short delay
+        handleAnswerAdvanced(false, q.answer, true);
+      }
+    });
+
+    // submit binding (already wired) — ensure Enter key submits too
+    UI.ansInput.focus();
+    UI.ansInput.onkeydown = function(e){
+      if(e.key === 'Enter'){ e.preventDefault(); submitAdvanced(); }
+    };
+  }
+}
+
+/* Update top displays */
+function updateTopDisplays(){
+  UI.round.textContent = `${state.current}/${state.rounds}`;
+  UI.score.textContent = state.score;
+  UI.streak.textContent = state.streak;
+  UI.counts.textContent = `${state.correct} / ${state.wrong}`;
+  // update record display from localStorage
+  const rec = Number(localStorage.getItem(recKey(state.mode, state.operation)) || 0);
+  UI.record.textContent = rec;
+}
+
+/* Basic mode: after pressing option */
+function handleAnswerBasic(isCorrect, chosen, correct){
+  if(isCorrect){
+    state.correct++; state.streak++; state.score += 10;
+    UI.hint.textContent = '✅ Muy bien!';
+    toneCorrect(); vib(30);
+    // Visual feedback: green the chosen button
+    const btns = UI.answers.querySelectorAll('button');
+    btns.forEach(b => { if(Number(b.textContent) === chosen) b.classList.add('bg-emerald-500','text-white'); else b.classList.add('opacity-60'); });
+  } else {
+    state.wrong++; state.streak = 0;
+    UI.hint.textContent = `❌ Falló — la respuesta era ${correct}`;
+    toneWrong(); vib([40,20,40]);
+    // highlight correct
+    const btns = UI.answers.querySelectorAll('button');
+    btns.forEach(b => {
+      if(Number(b.textContent) === correct) b.classList.add('bg-emerald-500','text-white');
+      if(Number(b.textContent) === chosen) b.classList.add('bg-red-500','text-white');
+      if(Number(b.textContent) !== correct && Number(b.textContent) !== chosen) b.classList.add('opacity-60');
+    });
+  }
+
+  // Progress update & proceed after short delay
+  updateTopDisplays();
+  updateProgressBar();
+  setTimeout(()=> {
+    if(state.current < state.rounds) nextQuestion();
+    else finishGame();
+  }, 900);
+}
+
+/* Advanced mode submit */
+function submitAdvanced(){
+  const q = state.currentQuestion;
+  if(!q) return;
+  const raw = UI.ansInput.value || '';
+  const parsed = normalizeNumber(raw);
+  if(raw.trim() === '') { UI.hint.textContent = 'Escribe un número antes de enviar.'; return; }
+
+  clearTimer(); // stop countdown
+  const correct = Number(q.answer);
+  if(parsed === correct){
+    // score influenced by time left: faster -> more points
+    const timeBonus = Math.max(1, Math.round((state.timeLimit - state.timeLeft) * 2)); // smaller = faster => less bonus? adjust:
+    // Better: points = base + remaining seconds * factor
+    const points = 15 + (state.timeLeft); // remaining seconds increase points
+    state.score += points;
+    state.correct++; state.streak++; UI.hint.textContent = `✅ Correcto! +${points} puntos`;
+    toneCorrect(); vib(30);
+  } else {
+    state.wrong++; state.streak = 0; UI.hint.textContent = `❌ Incorrecto — la respuesta era ${correct}`;
+    toneWrong(); vib([40,20,40]);
+  }
+
+  updateTopDisplays();
+  updateProgressBar();
+
+  // show solution then next
+  UI.nextBtn.classList.remove('hidden');
+  UI.nextBtn.onclick = () => {
+    UI.nextBtn.classList.add('hidden');
+    if(state.current < state.rounds) nextQuestion(); else finishGame();
+  };
+
+  // auto advance after short timeout
+  setTimeout(()=> {
+    UI.nextBtn.classList.add('hidden');
+    if(state.current < state.rounds) nextQuestion(); else finishGame();
+  }, 1200);
+}
+
+/* When time up or advanced automatic handling */
+function handleAnswerAdvanced(isCorrect, correctAnswer, isTimeout=false){
+  clearTimer();
+  if(isTimeout) UI.hint.textContent = `⏱️ Se acabó el tiempo — la respuesta era ${correctAnswer}`;
+  else UI.hint.textContent = isCorrect ? '✅ Correcto' : `❌ Incorrecto — la respuesta era ${correctAnswer}`;
+
+  if(isCorrect){
+    state.correct++; state.streak++; state.score += 15 + state.timeLeft;
+    toneCorrect(); vib(30);
+  } else {
+    state.wrong++; state.streak = 0;
+    toneWrong(); vib([40,20,40]);
+  }
+
+  updateTopDisplays();
+  updateProgressBar();
+
+  setTimeout(()=> {
+    if(state.current < state.rounds) nextQuestion(); else finishGame();
+  }, 1100);
+}
+
+/* Help button: for mode 5 show visual hint (apples/points), for mode10 reveal first digit/letter early */
+function showHelp(){
+  const q = state.currentQuestion;
+  if(!q) return;
+  if(state.mode === 5){
+    // Visual hint: show number of "manzanas" (small emoji) equal to answer if reasonable
+    const n = Math.min(8, q.answer); // avoid too many emojis
+    const apples = '🍎'.repeat(n) || '0';
+    UI.hint.textContent = `Pista visual: ${apples}`;
+  } else {
+    // show first digit/letter of answer
+    const first = String(q.answer)[0];
+    UI.hint.textContent = `Pista: empieza por "${first}"`;
+  }
+}
+
+/* ------------ Timer functions ------------ */
+function startTimer(seconds, onTick){
+  stopTimer();
+  state.timeLeft = seconds;
+  state.timerId = setInterval(() => {
+    state.timeLeft--;
+    onTick && onTick(state.timeLeft);
+    if(state.timeLeft <= 0) { stopTimer(); }
+  }, 1000);
+  onTick && onTick(state.timeLeft);
+}
+function stopTimer(){ if(state.timerId) { clearInterval(state.timerId); state.timerId = null; } }
+
+/* ------------ Progress & finish ------------ */
+function updateProgressBar(){
+  const pct = Math.round((state.current / state.rounds) * 100);
+  UI.progress.style.width = pct + '%';
+}
+
+/* End of game: show results & save record */
+function finishGame(){
+  stopTimer();
+  UI.game.classList.add('hidden');
+  UI.results.classList.remove('hidden');
+
+  UI.resCorrect.textContent = state.correct;
+  UI.resWrong.textContent = state.wrong;
+  UI.resPoints.textContent = state.score;
+
+  const key = recKey(state.mode, state.operation);
+  const oldRec = Number(localStorage.getItem(key) || 0);
+  const newRec = Math.max(oldRec, state.score);
+  localStorage.setItem(key, newRec);
+
+  UI.resRecord.textContent = newRec;
+  UI.resultsSummary.textContent = `Modo ${state.mode} — Operación: ${state.operation === 'mix' ? 'Mixto' : state.operation}`;
+}
+
+/* Replay & change handlers */
+document.getElementById('replay-btn')?.addEventListener('click', ()=>startGame(state.mode));
+document.getElementById('change-btn')?.addEventListener('click', showSetup);
+document.getElementById('replay-btn')?.addEventListener('click', ()=>startGame(state.mode));
+document.getElementById('replay-btn')?.addEventListener('click', ()=>startGame(state.mode));
+document.getElementById('replay-btn')?.addEventListener('click', ()=>startGame(state.mode));
+
+/* Initialize UI to setup view */
+showSetup();
+
+/* Accessibility: keyboard shortcuts (optional) */
+window.addEventListener('keydown', (e) => {
+  if(UI.game.classList.contains('hidden')) return;
+  // in basic mode, allow 1/2/3 keys to choose option
+  if(state.mode === 5 && ['1','2','3'].includes(e.key)){
+    const btns = UI.answers.querySelectorAll('button');
+    const idx = Number(e.key) - 1;
+    if(btns[idx]) btns[idx].click();
+  }
+  // Enter to submit in advanced
+  if(state.mode === 10 && e.key === 'Enter'){
+    submitAdvanced();
+  }
+});
+
+/* Prevent accidental zoom on double-tap on mobile if desired (not enforced here) */
+
+/* End of script */
+</script>
+</body>
+</html>
